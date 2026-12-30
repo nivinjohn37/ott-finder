@@ -22,6 +22,13 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
@@ -34,6 +41,14 @@ import java.util.stream.Collectors;
 public class WatchlistService {
 
     private static final int FREE_TIER_LIMIT = 5;
+    private static final int AVAILABILITY_WAIT_SECONDS = 10;
+
+    // Not a bean, so it does not change which executor plain @Async methods use
+    private final ExecutorService availabilityExecutor = Executors.newFixedThreadPool(8, task -> {
+        Thread thread = new Thread(task, "availability");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     @Value("${tmdb.image-base-url}")
     private String imageBaseUrl;
@@ -45,7 +60,7 @@ public class WatchlistService {
     private final OTTAvailabilityService ottAvailabilityService;
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
-    @Transactional(readOnly = true)
+    // Deliberately not transactional: it waits on external lookups and must not hold a DB connection
     public List<WatchlistItem> getWatchlist(FirebasePrincipal principal) {
         // Platform data lives in ott:availability:{tmdbId} (6h TTL, per-movie).
         // Baking platforms into a watchlist-level cache causes stale data when
@@ -53,11 +68,33 @@ public class WatchlistService {
         User user = userRepository.findByFirebaseUid(principal.uid()).orElse(null);
         if (user == null) return Collections.emptyList();
 
-        return watchlistRepository
-                .findByUserIdWithMovie(user.getId())
-                .stream()
-                .map(this::toWatchlistItem)
+        return toWatchlistItems(watchlistRepository.findByUserIdWithMovie(user.getId()));
+    }
+
+    /**
+     * Looks up platforms in parallel so a long list does not time out. Titles still pending after
+     * the wait are returned without platforms; their lookups finish and fill the cache.
+     */
+    private List<WatchlistItem> toWatchlistItems(List<Watchlist> entries) {
+        List<CompletableFuture<WatchlistItem>> futures = entries.stream()
+                .map(w -> CompletableFuture
+                        .supplyAsync(() -> toWatchlistItem(w), availabilityExecutor)
+                        .exceptionally(ex -> toWatchlistItem(w, Collections.emptyList())))
                 .toList();
+        try {
+            CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new))
+                    .get(AVAILABILITY_WAIT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException ex) {
+            log.warn("Watchlist availability still loading for some titles");
+        }
+        List<WatchlistItem> items = new ArrayList<>();
+        for (int i = 0; i < entries.size(); i++) {
+            WatchlistItem done = futures.get(i).getNow(null);
+            items.add(done != null ? done : toWatchlistItem(entries.get(i), Collections.emptyList()));
+        }
+        return items;
     }
 
     @Transactional
@@ -209,7 +246,11 @@ public class WatchlistService {
         // watchlist shows the same platforms as the movie detail page.
         List<OttAvailability> platforms = ottAvailabilityService
                 .findAvailability(m.getTmdbId(), m.getMediaType(), m.getTitle());
+        return toWatchlistItem(w, platforms);
+    }
 
+    private WatchlistItem toWatchlistItem(Watchlist w, List<OttAvailability> platforms) {
+        Movie m = w.getMovie();
         List<OttAvailability> expiring = platforms.stream()
                 .filter(p -> p.availableUntil() != null)
                 .filter(p -> {

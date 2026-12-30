@@ -1,4 +1,4 @@
-import type { ApiResponse, ImportAddResult, ImportPreviewItem, WatchlistItem } from '@/types'
+import type { ApiResponse, ImportAddResult, ImportPreviewItem, ImportPreviewPage, WatchlistItem } from '@/types'
 import api from './axios'
 
 export async function getWatchlist(): Promise<WatchlistItem[]> {
@@ -27,13 +27,26 @@ export async function toggleWatched(watchlistId: number): Promise<WatchlistItem>
   return res.data.data
 }
 
-export async function previewImport(text: string, freeText: boolean): Promise<ImportPreviewItem[]> {
-  const res = await api.post<ApiResponse<ImportPreviewItem[]>>(
-    '/watchlist/import/preview',
-    { text, freeText },
-    { timeout: 120_000 }
-  )
-  return res.data.data ?? []
+export async function previewImport(
+  text: string,
+  freeText: boolean,
+  onProgress: (done: number, total: number) => void
+): Promise<ImportPreviewItem[]> {
+  const items: ImportPreviewItem[] = []
+  let offset: number | null = 0
+  while (offset !== null) {
+    const res: { data: ApiResponse<ImportPreviewPage> } = await api.post<ApiResponse<ImportPreviewPage>>(
+      '/watchlist/import/preview',
+      { text, freeText, offset },
+      { timeout: 120_000 }
+    )
+    const page = res.data.data
+    if (!page) break
+    items.push(...page.items)
+    offset = page.nextOffset ?? null
+    onProgress(items.length, page.total)
+  }
+  return items
 }
 
 export async function addImport(

@@ -71,8 +71,15 @@ export function useIsInWatchlist(tmdbId: number) {
 
 export function usePreviewImport() {
   return useMutation({
-    mutationFn: ({ text, freeText }: { text: string; freeText: boolean }) =>
-      previewImport(text, freeText),
+    mutationFn: ({
+      text,
+      freeText,
+      onProgress,
+    }: {
+      text: string
+      freeText: boolean
+      onProgress: (done: number, total: number) => void
+    }) => previewImport(text, freeText, onProgress),
   })
 }
 

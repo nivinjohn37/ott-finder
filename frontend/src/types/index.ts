@@ -308,8 +308,14 @@ export interface ImportPreviewItem {
   input: string
   title: string
   rating?: number | null
-  status: 'MATCHED' | 'AMBIGUOUS' | 'NOT_FOUND' | 'LOOKUP_FAILED'
+  status: 'MATCHED' | 'AMBIGUOUS' | 'NOT_FOUND' | 'LOOKUP_FAILED' | 'SKIPPED'
   candidates: ImportCandidate[]
+}
+
+export interface ImportPreviewPage {
+  items: ImportPreviewItem[]
+  nextOffset?: number | null
+  total: number
 }
 
 export interface ImportAddResult {

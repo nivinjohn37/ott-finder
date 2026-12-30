@@ -30,7 +30,8 @@ public class WatchlistImportController {
         FirebasePrincipal principal = principal(auth);
         try {
             return ResponseEntity.ok(ApiResponse.success(
-                    importService.preview(principal, request.text(), request.freeText())));
+                    importService.preview(
+                            principal, request.text(), request.freeText(), request.offset())));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest()
                     .body(ApiResponse.error("VALIDATION_ERROR", ex.getMessage()));

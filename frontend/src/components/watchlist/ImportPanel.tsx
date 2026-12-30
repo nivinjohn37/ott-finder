@@ -2,7 +2,8 @@ import { useState, type ChangeEvent } from 'react'
 import { useAddImport, usePreviewImport } from '@/hooks/useWatchlist'
 import type { ImportAddResult, ImportCandidate, ImportPreviewItem } from '@/types'
 
-const MAX_CHARS = 5000
+const MAX_CHARS = 20_000
+const MAX_FREE_TEXT_CHARS = 5000
 
 const RESULT_LABELS: Record<ImportAddResult['status'], string> = {
   ADDED: 'Added',
@@ -26,7 +27,14 @@ export function ImportPanel() {
   const preview = usePreviewImport()
   const add = useAddImport()
 
-  const items = preview.data
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+
+  const limit = freeText ? MAX_FREE_TEXT_CHARS : MAX_CHARS
+  const tooLong = text.length > limit
+  const items = preview.data?.filter((item) => item.status !== 'SKIPPED')
+  const skipped = preview.data?.filter((item) => item.status === 'SKIPPED') ?? []
+  const count = (status: ImportPreviewItem['status']) =>
+    items?.filter((item) => item.status === status).length ?? 0
 
   function reset() {
     preview.reset()
@@ -50,8 +58,12 @@ export function ImportPanel() {
 
   async function findTitles() {
     reset()
-    const found = await preview.mutateAsync({ text, freeText }).catch(() => null)
-    if (!found) return
+    setProgress(null)
+    const all = await preview
+      .mutateAsync({ text, freeText, onProgress: (done, total) => setProgress({ done, total }) })
+      .catch(() => null)
+    if (!all) return
+    const found = all.filter((item) => item.status !== 'SKIPPED')
     // Only a single exact match is ticked for you; several matches need your choice
     setPicks(
       found.map((item) =>
@@ -64,6 +76,17 @@ export function ImportPanel() {
 
   const setPick = (index: number, value: string) =>
     setPicks((old) => old.map((p, i) => (i === index ? value : p)))
+
+  // The first candidate is TMDB's top result. Only used when you press the button.
+  const pickTopResults = () =>
+    setPicks((old) =>
+      old.map((pick, i) => {
+        const item = items?.[i]
+        if (pick || item?.status !== 'AMBIGUOUS') return pick
+        const top = item.candidates[0]
+        return top.inWatchlist ? '' : keyOf(top)
+      })
+    )
 
   return (
     <div className="mb-8 rounded-xl border border-cinema-navy-border bg-cinema-navy p-4 space-y-3">
@@ -78,10 +101,15 @@ export function ImportPanel() {
           reset()
         }}
         rows={6}
-        maxLength={MAX_CHARS}
         placeholder={'Black Doves 7.2\nKaala Paani\nVelma'}
         className="w-full rounded-lg border border-cinema-navy-border bg-cinema-surface p-3 text-sm font-body text-cinema-text"
       />
+      {tooLong && (
+        <p className="text-accent text-sm font-body">
+          {text.length.toLocaleString()} characters. The limit is {limit.toLocaleString()}
+          {freeText ? ' for the AI option. Untick it for a list.' : '. Import the rest separately.'}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-4">
         <input
           type="file"
@@ -103,10 +131,14 @@ export function ImportPanel() {
         </label>
         <button
           onClick={findTitles}
-          disabled={!text.trim() || preview.isPending}
+          disabled={!text.trim() || tooLong || preview.isPending}
           className="ml-auto px-4 py-2 rounded-lg accent-gradient text-white text-sm font-body font-medium disabled:opacity-50"
         >
-          {preview.isPending ? 'Searching…' : 'Find titles'}
+          {preview.isPending
+            ? progress
+              ? `Searching… ${progress.done} of ${progress.total}`
+              : 'Searching…'
+            : 'Find titles'}
         </button>
       </div>
 
@@ -118,6 +150,31 @@ export function ImportPanel() {
 
       {items && items.length > 0 && !add.data && (
         <>
+          <p className="text-cinema-text text-sm font-body">
+            {items.length} titles read: {count('MATCHED')} matched, {count('AMBIGUOUS')} with several
+            matches, {count('NOT_FOUND')} not found
+            {count('LOOKUP_FAILED') > 0 && `, ${count('LOOKUP_FAILED')} could not be checked`}
+          </p>
+          {count('AMBIGUOUS') > 0 && (
+            <button
+              onClick={pickTopResults}
+              className="px-3 py-1.5 rounded-lg border border-cinema-navy-border text-cinema-text text-xs font-body hover:border-accent/50"
+            >
+              Pick the top TMDB result for those with several matches
+            </button>
+          )}
+          {skipped.length > 0 && (
+            <details className="text-xs font-body text-cinema-muted">
+              <summary className="cursor-pointer">
+                {skipped.length} lines skipped as headings or notes
+              </summary>
+              <ul className="mt-1 space-y-0.5">
+                {skipped.map((item) => (
+                  <li key={item.input}>{item.input}</li>
+                ))}
+              </ul>
+            </details>
+          )}
           <ul className="divide-y divide-cinema-navy-border">
             {items.map((item, i) => (
               <PreviewRow key={item.input} item={item} pick={picks[i] ?? ''} onPick={(v) => setPick(i, v)} />
@@ -134,6 +191,11 @@ export function ImportPanel() {
         </>
       )}
 
+      {add.data && (
+        <p className="text-cinema-text text-sm font-body">
+          {add.data.filter((r) => r.status === 'ADDED').length} of {add.data.length} added.
+        </p>
+      )}
       {add.data && (
         <ul className="space-y-1 text-sm font-body">
           {add.data.map((result, i) => (

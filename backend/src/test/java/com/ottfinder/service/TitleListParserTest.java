@@ -42,4 +42,26 @@ class TitleListParserTest {
         assertThat(TitleListParser.key("Black Dove")).isNotEqualTo(TitleListParser.key("Black Doves"));
         assertThat(TitleListParser.key("കല")).isNotEqualTo(TitleListParser.key("കാല"));
     }
+
+    @Test
+    void skipsHeadingsAndSentencesButKeepsNotedTitles() {
+        var lines = TitleListParser.parse("""
+                1. TV series
+                Sorted roughly by rating, highest first.
+                Series    IMDb
+                The Office (US)    9.0
+                The Odyssey    Upcoming
+                The Kashmir?    —
+                Everything Everywhere All at Once    7.7
+                The ratings are especially subject to change. See Mickey 17, 2025 mo
+                Velma
+                Tholu Madan    Short/independent
+                Indian films
+                Movie    IMDb
+                """);
+        assertThat(lines).filteredOn(l -> !l.skipped()).extracting(ParsedLine::title).containsExactly(
+                "The Office", "The Odyssey", "The Kashmir?", "Everything Everywhere All at Once", "Velma",
+                "Tholu Madan");
+        assertThat(lines).filteredOn(ParsedLine::skipped).hasSize(6);
+    }
 }

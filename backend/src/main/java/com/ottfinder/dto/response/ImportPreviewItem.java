@@ -9,7 +9,7 @@ public record ImportPreviewItem(
         Status status,
         List<Candidate> candidates
 ) {
-    public enum Status { MATCHED, AMBIGUOUS, NOT_FOUND, LOOKUP_FAILED }
+    public enum Status { MATCHED, AMBIGUOUS, NOT_FOUND, LOOKUP_FAILED, SKIPPED }
 
     public record Candidate(
             Integer tmdbId,

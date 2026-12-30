@@ -48,7 +48,7 @@ class WatchlistImportServiceTest {
         when(tmdbService.searchStrict("Velma")).thenThrow(new ExternalApiException("TMDB", "down"));
 
         List<ImportPreviewItem> items =
-                service.preview(principal, "Black Doves 7.2\nCorporate\nAfsos\nVelma", false);
+                service.preview(principal, "Black Doves 7.2\nCorporate\nAfsos\nVelma", false, 0).items();
 
         assertThat(items).extracting(ImportPreviewItem::status).containsExactly(
                 Status.MATCHED, Status.AMBIGUOUS, Status.NOT_FOUND, Status.LOOKUP_FAILED);
@@ -62,7 +62,23 @@ class WatchlistImportServiceTest {
         when(aiService.extractTitles(text)).thenReturn(List.of("black doves", "Slow Horses"));
         when(tmdbService.searchStrict("black doves")).thenReturn(List.of(result(1, "Black Doves", "tv")));
 
-        assertThat(service.preview(principal, text, true))
+        assertThat(service.preview(principal, text, true, 0).items())
                 .extracting(ImportPreviewItem::title).containsExactly("black doves");
+    }
+
+    @Test
+    void longListsArePagedAndHeadingsAreNotSearched() {
+        StringBuilder text = new StringBuilder("Films\nMovie\tIMDb\n");
+        for (int i = 1; i <= 50; i++) text.append("Film number ").append(i).append("\t7.0\n");
+        when(tmdbService.searchStrict(org.mockito.ArgumentMatchers.anyString())).thenReturn(List.of());
+
+        var first = service.preview(principal, text.toString(), false, 0);
+        var second = service.preview(principal, text.toString(), false, first.nextOffset());
+
+        assertThat(first.total()).isEqualTo(52);
+        assertThat(first.items()).hasSize(40);
+        assertThat(first.items()).filteredOn(i -> i.status() == Status.SKIPPED).hasSize(2);
+        assertThat(second.items()).hasSize(12);
+        assertThat(second.nextOffset()).isNull();
     }
 }
