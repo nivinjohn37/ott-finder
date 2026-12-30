@@ -1,10 +1,11 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Bookmark, Clock, LogIn } from 'lucide-react'
+import { Bookmark, Clock, LogIn, Upload } from 'lucide-react'
 import { useState, useMemo } from 'react'
 import { useWatchlist } from '@/hooks/useWatchlist'
 import { useAuth } from '@/context/AuthContext'
 import { WatchlistCard } from '@/components/watchlist/WatchlistCard'
 import { EmptyState } from '@/components/common/EmptyState'
+import { ImportPanel } from '@/components/watchlist/ImportPanel'
 import { Link } from 'react-router-dom'
 
 type StatusFilter = 'all' | 'unwatched' | 'watched'
@@ -24,6 +25,7 @@ export function WatchlistPage() {
   const { data, isLoading } = useWatchlist()
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [platformFilter, setPlatformFilter] = useState<string | null>(null)
+  const [showImport, setShowImport] = useState(false)
 
   const availablePlatforms = useMemo(() => {
     if (!data) return []
@@ -82,7 +84,15 @@ export function WatchlistPage() {
             </p>
           </div>
         </div>
+        <button
+          onClick={() => setShowImport((v) => !v)}
+          className="flex items-center gap-2 px-4 py-2 rounded-lg border border-cinema-navy-border text-cinema-text text-sm font-body font-medium hover:border-accent/50 transition-colors"
+        >
+          <Upload size={15} /> {showImport ? 'Close import' : 'Import titles'}
+        </button>
       </div>
+
+      {showImport && <ImportPanel />}
 
       {/* Filter chips */}
       {data && data.length > 0 && (

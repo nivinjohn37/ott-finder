@@ -1,9 +1,11 @@
 package com.ottfinder.service;
 
+import com.ottfinder.dto.response.ImportAddResult;
 import com.ottfinder.dto.response.WatchlistItem;
 import com.ottfinder.entity.Movie;
 import com.ottfinder.entity.User;
 import com.ottfinder.entity.Watchlist;
+import com.ottfinder.exception.MovieNotFoundException;
 import com.ottfinder.exception.WatchlistLimitException;
 import com.ottfinder.repository.MovieRepository;
 import com.ottfinder.repository.UserRepository;
@@ -110,5 +112,25 @@ class WatchlistServiceTest {
         watchlistService.addToWatchlist(principal, 693134, "movie");
 
         verify(userRepository).save(any(User.class));
+    }
+
+    @Test
+    void addExact_sameIdButOtherType_addsNothing() {
+        when(userRepository.findByFirebaseUid("uid-123")).thenReturn(Optional.of(user));
+        when(movieRepository.findByTmdbId(693134)).thenReturn(Optional.of(movie));
+
+        assertThat(watchlistService.addExact(principal, 693134, "tv"))
+                .isEqualTo(ImportAddResult.Status.CONFLICT);
+        verify(watchlistRepository, never()).save(any());
+    }
+
+    @Test
+    void addExact_seriesNotFound_doesNotTryMovie() {
+        when(userRepository.findByFirebaseUid("uid-123")).thenReturn(Optional.of(user));
+        when(movieRepository.findByTmdbId(5)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> watchlistService.addExact(principal, 5, "movie"))
+                .isInstanceOf(MovieNotFoundException.class);
+        verify(tmdbService, never()).getDetails(5, "tv");
     }
 }

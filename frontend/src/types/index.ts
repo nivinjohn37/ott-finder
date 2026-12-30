@@ -294,3 +294,26 @@ export function getPlatformColor(name: string): string {
   const key = name.toLowerCase().replace(/\s+/g, '')
   return PLATFORM_COLORS[key] ?? '#8899AA'
 }
+
+export interface ImportCandidate {
+  tmdbId: number
+  mediaType: 'movie' | 'tv'
+  title: string
+  releaseDate?: string | null
+  posterUrl?: string | null
+  inWatchlist: boolean
+}
+
+export interface ImportPreviewItem {
+  input: string
+  title: string
+  rating?: number | null
+  status: 'MATCHED' | 'AMBIGUOUS' | 'NOT_FOUND' | 'LOOKUP_FAILED'
+  candidates: ImportCandidate[]
+}
+
+export interface ImportAddResult {
+  tmdbId: number
+  mediaType: 'movie' | 'tv'
+  status: 'ADDED' | 'ALREADY_ADDED' | 'LIMIT_REACHED' | 'CONFLICT' | 'FAILED'
+}

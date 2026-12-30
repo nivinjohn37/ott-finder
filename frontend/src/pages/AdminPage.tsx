@@ -813,6 +813,7 @@ const FEATURE_LABELS: Record<string, string> = {
   'review-summary': 'AI Review Summary',
   'suggest':        'Mood Discovery',
   'nl-search':      'Describe It Search',
+  'title-extract':  'Watchlist Import',
 }
 
 function AiUsageTab() {

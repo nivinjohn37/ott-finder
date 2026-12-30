@@ -1,5 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { addToWatchlist, getWatchlist, removeFromWatchlist, toggleWatched } from '@/api/watchlist'
+import {
+  addImport,
+  addToWatchlist,
+  getWatchlist,
+  previewImport,
+  removeFromWatchlist,
+  toggleWatched,
+} from '@/api/watchlist'
 import { useAuth } from '@/context/AuthContext'
 import type { WatchlistItem } from '@/types'
 
@@ -60,4 +67,21 @@ export function useToggleWatched() {
 export function useIsInWatchlist(tmdbId: number) {
   const { data } = useWatchlist()
   return data?.some((item) => item.movie.tmdbId === tmdbId) ?? false
+}
+
+export function usePreviewImport() {
+  return useMutation({
+    mutationFn: ({ text, freeText }: { text: string; freeText: boolean }) =>
+      previewImport(text, freeText),
+  })
+}
+
+export function useAddImport() {
+  const { user } = useAuth()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: addImport,
+    // onSettled: earlier batches may have been saved even if a later one failed
+    onSettled: () => qc.invalidateQueries({ queryKey: ['watchlist', user?.uid] }),
+  })
 }

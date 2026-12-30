@@ -1,5 +1,6 @@
 package com.ottfinder.service;
 
+import com.ottfinder.dto.response.ImportAddResult;
 import com.ottfinder.dto.response.MovieSearchResult;
 import com.ottfinder.dto.response.OttAvailability;
 import com.ottfinder.dto.response.WatchlistItem;
@@ -23,6 +24,8 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 
 @Service
@@ -66,7 +69,7 @@ public class WatchlistService {
         }
 
         Movie movie = movieRepository.findByTmdbId(tmdbId)
-                .orElseGet(() -> fetchAndSaveMovie(tmdbId, mediaType));
+                .orElseGet(() -> fetchAndSaveMovie(tmdbId, mediaType, true));
 
         if (movie.getGenres() == null) {
             backfillGenres(movie, mediaType);
@@ -79,6 +82,37 @@ public class WatchlistService {
         invalidateCache(user.getId());
         eventPublisher.publishEvent(new BadgeCheckEvent(user.getId()));
         return toWatchlistItem(entry);
+    }
+
+    /** "movie:123" / "tv:123" for everything already on the user's watchlist. */
+    @Transactional(readOnly = true)
+    public Set<String> watchlistKeys(FirebasePrincipal principal) {
+        return userRepository.findByFirebaseUid(principal.uid())
+                .map(user -> watchlistRepository.findByUserIdWithMovie(user.getId()).stream()
+                        .map(w -> w.getMovie().getMediaType() + ":" + w.getMovie().getTmdbId())
+                        .collect(Collectors.toSet()))
+                .orElseGet(Collections::emptySet);
+    }
+
+    /** Adds exactly this title or nothing: never falls back to the other media type. */
+    @Transactional
+    public ImportAddResult.Status addExact(FirebasePrincipal principal, Integer tmdbId, String mediaType) {
+        User user = getOrCreateUser(principal);
+
+        Movie movie = movieRepository.findByTmdbId(tmdbId).orElse(null);
+        // movies.tmdb_id is unique, so a row of the other type is a different title
+        if (movie != null && !mediaType.equals(movie.getMediaType())) return ImportAddResult.Status.CONFLICT;
+        if (movie != null && watchlistRepository.existsByUserIdAndMovieId(user.getId(), movie.getId())) {
+            return ImportAddResult.Status.ALREADY_ADDED;
+        }
+        if (!"admin".equals(user.getRole()) && watchlistRepository.countByUserId(user.getId()) >= FREE_TIER_LIMIT) {
+            return ImportAddResult.Status.LIMIT_REACHED;
+        }
+        if (movie == null) movie = fetchAndSaveMovie(tmdbId, mediaType, false);
+
+        watchlistRepository.save(Watchlist.builder().user(user).movie(movie).build());
+        eventPublisher.publishEvent(new BadgeCheckEvent(user.getId()));
+        return ImportAddResult.Status.ADDED;
     }
 
     @Transactional
@@ -143,10 +177,10 @@ public class WatchlistService {
         }
     }
 
-    private Movie fetchAndSaveMovie(Integer tmdbId, String mediaType) {
+    private Movie fetchAndSaveMovie(Integer tmdbId, String mediaType, boolean allowTvFallback) {
         String resolvedType = "tv".equals(mediaType) ? "tv" : "movie";
         var detail = tmdbService.getDetails(tmdbId, resolvedType);
-        if (detail == null && "movie".equals(resolvedType)) {
+        if (detail == null && allowTvFallback && "movie".equals(resolvedType)) {
             detail = tmdbService.getDetails(tmdbId, "tv");
             resolvedType = "tv";
         }

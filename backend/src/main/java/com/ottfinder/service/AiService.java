@@ -16,5 +16,8 @@ public interface AiService {
 
     List<AiSuggestion> interpretNlQuery(String query);
 
+    /** Picks movie and series names out of free text. Throws ExternalApiException if it cannot. */
+    List<String> extractTitles(String text);
+
     boolean isAvailable();
 }

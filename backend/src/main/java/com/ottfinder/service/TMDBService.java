@@ -2,6 +2,7 @@ package com.ottfinder.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ottfinder.exception.ExternalApiException;
 import com.ottfinder.dto.response.CastMember;
 import com.ottfinder.dto.response.CrewMember;
 import com.ottfinder.dto.response.MovieDetail;
@@ -19,6 +20,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -98,8 +100,40 @@ public class TMDBService {
         return results;
     }
 
+    /** Like search, but a TMDB failure throws instead of looking like "no results". */
+    public List<MovieSearchResult> searchStrict(String query) {
+        URI url = UriComponentsBuilder.fromHttpUrl(baseUrl + "/search/multi")
+                .queryParam("api_key", apiKey)
+                .queryParam("query", "{query}")
+                .queryParam("language", "en-US")
+                .queryParam("page", 1)
+                .encode()
+                .buildAndExpand(query)
+                .toUri();
+        try {
+            byte[] bytes = restTemplate.getForObject(url, byte[].class);
+            if (bytes == null) throw new ExternalApiException("TMDB", "Empty TMDB response");
+            Map<?, ?> response = objectMapper.readValue(decompressIfNeeded(bytes), Map.class);
+            if (!(response.get("results") instanceof List<?> results)) {
+                throw new ExternalApiException("TMDB", "TMDB response has no results");
+            }
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> typed = (List<Map<String, Object>>) results;
+            return typed.stream()
+                    .filter(r -> !"person".equals(r.get("media_type")))
+                    .map(this::mapToSearchResult)
+                    .filter(Objects::nonNull)
+                    .toList();
+        } catch (RestClientException | IOException ex) {
+            // The URL holds the API key, so only the exception type is logged
+            log.warn("TMDB search failed: {}", ex.getClass().getSimpleName());
+            throw new ExternalApiException("TMDB", "TMDB search failed");
+        }
+    }
+
     public MovieDetail getDetails(Integer tmdbId, String mediaType) {
-        String cacheKey = "tmdb:movie:" + tmdbId;
+        // Movie and TV IDs are separate number ranges, so the type is part of the key
+        String cacheKey = "tmdb:movie:" + ("tv".equals(mediaType) ? "tv" : "movie") + ":" + tmdbId;
         String cached = redisTemplate.opsForValue().get(cacheKey);
         if (cached != null) {
             MovieDetail hit = deserialize(cached, MovieDetail.class);
