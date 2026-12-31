@@ -63,6 +63,7 @@ export interface MovieSummary {
   posterUrl: string | null
   mediaType: 'movie' | 'tv'
   voteAverage: number
+  releaseDate?: string | null
 }
 
 export interface WatchlistItem {

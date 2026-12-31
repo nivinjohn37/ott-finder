@@ -160,7 +160,7 @@ public class TMDBService {
                 ? "all" : language.toLowerCase();
 
         // TMDB's trending feed ignores country, so this is the most popular titles streaming in Australia
-        String cacheKey = "tmdb:trending:au-streaming:" + safeLang;
+        String cacheKey = "tmdb:trending:au-streaming:v2:" + safeLang;
         String cached = redisTemplate.opsForValue().get(cacheKey);
         if (cached != null) {
             return deserializeList(cached, new TypeReference<>() {});
@@ -222,6 +222,8 @@ public class TMDBService {
                 .queryParam("sort_by", "popularity.desc")
                 .queryParam("watch_region", "AU")
                 .queryParam("with_watch_monetization_types", "flatrate|free|ads")
+                .queryParam("without_genres", "10763,10764,10767")
+                .queryParam("vote_count.gte", 100)
                 .queryParamIfPresent("with_original_language", java.util.Optional.ofNullable(language))
                 .queryParam("page", 1)
                 .build()
