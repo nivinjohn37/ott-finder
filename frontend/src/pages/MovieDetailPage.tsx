@@ -1,3 +1,4 @@
+import { useRegion } from '@/context/RegionContext'
 import { useParams, useSearchParams, Link } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ArrowLeft, Star, Calendar, Tv2, BookmarkPlus, BookmarkCheck, ExternalLink, Play, X, Clock, User, Film, Share2, Check, Users, ChevronDown, Loader2, Ticket } from 'lucide-react'
@@ -12,10 +13,10 @@ import { PlatformBadge } from '@/components/common/PlatformBadge'
 import { useAuth } from '@/context/AuthContext'
 import { useState, useEffect } from 'react'
 import { useRecentlyViewed } from '@/hooks/useRecentlyViewed'
-import { bookMyShowSearchUrl } from '@/lib/booking'
+import { ticketLink } from '@/lib/booking'
 
 // Heuristic for "likely still in theatres": movie released within the last 60 days.
-// No ticketing provider exposes a public API, so this gates a BookMyShow deep link.
+// Gates the cinema ticket link to recent movies.
 function isInTheatreWindow(mediaType: string, releaseDate: string | undefined | null): boolean {
   if (mediaType !== 'movie' || !releaseDate) return false
   const days = (Date.now() - new Date(releaseDate).getTime()) / 86_400_000
@@ -26,6 +27,7 @@ const PLACEHOLDER_BACKDROP = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org
 const PLACEHOLDER_POSTER = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 450'%3E%3Crect width='300' height='450' fill='%230d1421'/%3E%3Crect x='115' y='190' width='70' height='70' rx='4' fill='none' stroke='%231d2c3e' stroke-width='2'/%3E%3Ccircle cx='135' cy='210' r='8' fill='%231d2c3e'/%3E%3Cpolygon points='115,260 142,234 163,248 185,228 185,260' fill='%231d2c3e'/%3E%3C/svg%3E"
 
 export function MovieDetailPage() {
+  const { region } = useRegion()
   const { tmdbId } = useParams<{ tmdbId: string }>()
   const [params] = useSearchParams()
   const type = params.get('type') ?? undefined
@@ -230,7 +232,7 @@ export function MovieDetailPage() {
             ) : (
               <div className="mb-6 px-4 py-3 rounded-lg bg-cinema-navy border border-cinema-navy-border">
                 <p className="text-cinema-muted font-body text-sm">
-                  Availability unknown — this title may not be indexed yet. Add to watchlist and we'll notify you when it lands on an Australian streaming service.
+                  Availability unknown — this title may not be indexed yet. Add to watchlist and we'll notify you when it lands on a streaming service in {region.label}.
                 </p>
               </div>
             )}
@@ -264,12 +266,12 @@ export function MovieDetailPage() {
 
               {isInTheatreWindow(movie.mediaType, movie.releaseDate) && (
                 <a
-                  href={bookMyShowSearchUrl(movie.title)}
+                  href={ticketLink(movie.title, region).url}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-red-500/90 hover:bg-red-500 text-white font-body font-semibold text-sm transition-colors"
                 >
-                  <Ticket size={16} /> Book Tickets
+                  <Ticket size={16} /> {ticketLink(movie.title, region).label}
                 </a>
               )}
 

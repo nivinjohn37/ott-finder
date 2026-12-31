@@ -1,3 +1,4 @@
+import { RegionProvider } from '@/context/RegionContext'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
@@ -26,6 +27,7 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
       <AuthProvider>
+        <RegionProvider>
         <BrowserRouter>
           <Layout>
             <Routes>
@@ -47,6 +49,7 @@ export function App() {
             </Routes>
           </Layout>
         </BrowserRouter>
+        </RegionProvider>
       </AuthProvider>
       </ThemeProvider>
       <ReactQueryDevtools initialIsOpen={false} />

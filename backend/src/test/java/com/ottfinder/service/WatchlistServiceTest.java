@@ -51,7 +51,7 @@ class WatchlistServiceTest {
         when(movieRepository.findByTmdbId(693134)).thenReturn(Optional.of(movie));
         Watchlist saved = Watchlist.builder().id(1L).user(user).movie(movie).build();
         when(watchlistRepository.save(any())).thenReturn(saved);
-        when(ottAvailabilityService.findAvailability(anyInt(), anyString(), anyString()))
+        when(ottAvailabilityService.findAvailability(anyInt(), anyString(), anyString(), anyString()))
                 .thenReturn(Collections.emptyList());
 
         WatchlistItem result = watchlistService.addToWatchlist(principal, 693134, "movie");
@@ -78,7 +78,7 @@ class WatchlistServiceTest {
         Watchlist entry = Watchlist.builder().id(1L).user(user).movie(movie).build();
         when(userRepository.findByFirebaseUid("uid-123")).thenReturn(Optional.of(user));
         when(watchlistRepository.findByUserIdWithMovie(1L)).thenReturn(java.util.List.of(entry));
-        when(ottAvailabilityService.findAvailability(anyInt(), anyString(), anyString()))
+        when(ottAvailabilityService.findAvailability(anyInt(), anyString(), anyString(), anyString()))
                 .thenReturn(Collections.emptyList());
 
         java.util.List<WatchlistItem> result = watchlistService.getWatchlist(principal);
@@ -106,7 +106,7 @@ class WatchlistServiceTest {
         when(movieRepository.findByTmdbId(693134)).thenReturn(Optional.of(movie));
         Watchlist saved = Watchlist.builder().id(1L).user(user).movie(movie).build();
         when(watchlistRepository.save(any(Watchlist.class))).thenReturn(saved);
-        when(ottAvailabilityService.findAvailability(anyInt(), anyString(), anyString()))
+        when(ottAvailabilityService.findAvailability(anyInt(), anyString(), anyString(), anyString()))
                 .thenReturn(Collections.emptyList());
 
         watchlistService.addToWatchlist(principal, 693134, "movie");

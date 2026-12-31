@@ -1,3 +1,4 @@
+import { useRegion } from '@/context/RegionContext'
 import { useSearchParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Search, SlidersHorizontal, ChevronDown, X, Sparkles, Star, ArrowRight, Globe, CornerDownLeft, Camera, Upload } from 'lucide-react'
@@ -18,18 +19,6 @@ const SORT_OPTIONS: { value: SortBy; label: string }[] = [
   { value: 'rating_desc', label: 'Rating: High → Low' },
   { value: 'year_desc', label: 'Year: Newest First' },
   { value: 'year_asc', label: 'Year: Oldest First' },
-]
-
-const PLATFORMS = [
-  { name: 'netflix', label: 'Netflix' },
-  { name: 'primevideo', label: 'Prime Video' },
-  { name: 'disneyplus', label: 'Disney+' },
-  { name: 'stan', label: 'Stan' },
-  { name: 'binge', label: 'Binge' },
-  { name: 'paramountplus', label: 'Paramount+' },
-  { name: 'appletv', label: 'Apple TV+' },
-  { name: 'abciview', label: 'ABC iview' },
-  { name: 'sbsondemand', label: 'SBS On Demand' },
 ]
 
 const NL_EXAMPLES = [
@@ -114,6 +103,7 @@ function AiResultCard({ s, index }: { s: MovieSuggestion; index: number }) {
 }
 
 export function SearchPage() {
+  const { region } = useRegion()
   const [params, setParams] = useSearchParams()
   const query = params.get('q') ?? ''
   const rawMode = params.get('mode')
@@ -363,7 +353,7 @@ export function SearchPage() {
 
                   <div className="w-px h-4 bg-cinema-navy-border shrink-0 mx-1" />
 
-                  {PLATFORMS.map((p) => (
+                  {region.platforms.map((p) => (
                     <button
                       key={p.name}
                       onClick={() => togglePlatform(p.name)}

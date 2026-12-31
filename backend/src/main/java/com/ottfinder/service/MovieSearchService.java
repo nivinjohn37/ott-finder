@@ -1,5 +1,6 @@
 package com.ottfinder.service;
 
+import com.ottfinder.config.RequestCountry;
 import com.ottfinder.dto.response.MovieDetail;
 import com.ottfinder.dto.response.MovieSearchResult;
 import com.ottfinder.dto.response.OttAvailability;
@@ -33,10 +34,16 @@ import java.util.stream.Collectors;
 @Slf4j
 public class MovieSearchService {
 
-    // TMDB watch-provider ids for the Australian services a user can pick on their profile
+    // TMDB watch-provider ids for the services a user can pick on their profile
     private static final Map<String, Integer> AU_PROVIDER_IDS = Map.of(
             "netflix", 8, "primevideo", 119, "disneyplus", 337, "stan", 21,
             "binge", 385, "paramountplus", 531, "appletv", 350);
+    private static final Map<String, Integer> IN_PROVIDER_IDS = Map.of(
+            "netflix", 8, "primevideo", 119, "jiohotstar", 2336, "sonyliv", 237, "zee5", 232);
+
+    private static Map<String, Integer> providerIds(String country) {
+        return RequestCountry.IN.equals(country) ? IN_PROVIDER_IDS : AU_PROVIDER_IDS;
+    }
 
     private final TMDBService tmdbService;
     private final OTTAvailabilityService ottService;
@@ -72,11 +79,12 @@ public class MovieSearchService {
         // Parallel OTT availability for each result
         record Pair(CompletableFuture<List<OttAvailability>> future, MovieSearchResult tmdb) {}
 
+        String country = RequestCountry.current();  // the lookups below run on other threads
         List<Pair> pairs = tmdbResults.stream()
                 .map(movie -> new Pair(
                         CompletableFuture
                                 .supplyAsync(() -> ottService.findAvailability(
-                                        movie.tmdbId(), movie.mediaType(), movie.title()),
+                                        movie.tmdbId(), movie.mediaType(), movie.title(), country),
                                         apiCallExecutor)
                                 .exceptionally(ex -> Collections.emptyList()),
                         movie
@@ -151,25 +159,27 @@ public class MovieSearchService {
 
     public ShelvesResult getShelves(String firebaseUid) {
         // 3 TMDB discover calls in parallel
+        String country = RequestCountry.current();
         CompletableFuture<List<MovieSearchResult>> netflixFuture = CompletableFuture
                 .supplyAsync(() -> tmdbService.discoverByFilters(
-                        "movie", "vote_average.desc", "8", null, 7.0, 500, null), apiCallExecutor)
+                        country, "movie", "vote_average.desc", "8", null, 7.0, 500, null), apiCallExecutor)
                 .exceptionally(ex -> Collections.emptyList());
 
         CompletableFuture<List<MovieSearchResult>> gemsFuture = CompletableFuture
                 .supplyAsync(() -> tmdbService.discoverByFilters(
-                        "movie", "vote_average.desc", null, null, 7.5, 50, 1500), apiCallExecutor)
+                        country, "movie", "vote_average.desc", null, null, 7.5, 50, 1500), apiCallExecutor)
                 .exceptionally(ex -> Collections.emptyList());
 
         CompletableFuture<List<MovieSearchResult>> arrivalsFuture = CompletableFuture
                 .supplyAsync(() -> tmdbService.discoverByFilters(
-                        "movie", "primary_release_date.desc", "8|119|337|21|385|531|350", null, null, 10, null), apiCallExecutor)
+                        country, "movie", "primary_release_date.desc",
+                        String.join("|", providerIds(country).values().stream().map(String::valueOf).toList()), null, null, 10, null), apiCallExecutor)
                 .exceptionally(ex -> Collections.emptyList());
 
         // DB query for leaving soon (no external call)
         List<MovieAvailability> leaving = movieAvailabilityRepository.findLeavingSoon(
                 OffsetDateTime.now(), OffsetDateTime.now().plusDays(60))
-                .stream().filter(ma -> "AU".equals(ma.getPlatform().getCountryCode())).toList();
+                .stream().filter(ma -> country.equals(ma.getPlatform().getCountryCode())).toList();
         List<MovieSearchResult> leavingSoon = mapLeavingSoon(leaving);
 
         // For You (requires user preferences)
@@ -212,7 +222,7 @@ public class MovieSearchService {
                 String providerIdsStr = prefs.stream()
                         .filter(p -> "platform".equals(p.getPreferenceType()))
                         .map(UserPreference::getValue)
-                        .map(AU_PROVIDER_IDS::get)
+                        .map(providerIds(RequestCountry.current())::get)
                         .filter(Objects::nonNull)
                         .map(String::valueOf)
                         .collect(Collectors.joining("|"));
@@ -222,7 +232,7 @@ public class MovieSearchService {
                 }
 
                 return tmdbService.discoverByFilters(
-                        "movie", "popularity.desc",
+                        RequestCountry.current(), "movie", "popularity.desc",
                         providerIdsStr.isEmpty() ? null : providerIdsStr,
                         genreIdsStr.isEmpty() ? null : genreIdsStr,
                         null, 20, null

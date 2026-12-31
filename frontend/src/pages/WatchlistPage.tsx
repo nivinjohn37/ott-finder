@@ -1,3 +1,4 @@
+import { useRegion } from '@/context/RegionContext'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Bookmark, Dice6, LayoutGrid, List, LogIn, Search, Tv, Upload, X } from 'lucide-react'
 import { useState, useMemo, useEffect } from 'react'
@@ -56,6 +57,7 @@ function WatchlistSkeleton() {
 }
 
 export function WatchlistPage() {
+  const { region } = useRegion()
   const { user, signInWithGoogle } = useAuth()
   const { data, isLoading } = useWatchlist()
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
@@ -106,9 +108,9 @@ export function WatchlistPage() {
       })
     })
     const rows = [...byPlatform.values()].sort((a, b) => b.items.length - a.items.length)
-    if (none.length > 0) rows.push({ label: 'Not streaming in Australia', items: none })
+    if (none.length > 0) rows.push({ label: `Not streaming in ${region.label}`, items: none })
     return rows
-  }, [filtered])
+  }, [filtered, region])
 
   const pick = filtered.find((item) => item.id === pickId)
 
@@ -123,7 +125,7 @@ export function WatchlistPage() {
         <EmptyState
           icon={<LogIn size={28} />}
           title="Sign in to see your watchlist"
-          description="Keep track of movies and shows you want to watch across Australian streaming services."
+          description={`Keep track of movies and shows you want to watch across streaming services in ${region.label}.`}
           action={
             <button
               onClick={signInWithGoogle}

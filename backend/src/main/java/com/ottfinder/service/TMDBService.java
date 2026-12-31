@@ -2,6 +2,7 @@ package com.ottfinder.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ottfinder.config.RequestCountry;
 import com.ottfinder.exception.ExternalApiException;
 import com.ottfinder.dto.response.CastMember;
 import com.ottfinder.dto.response.CrewMember;
@@ -159,14 +160,15 @@ public class TMDBService {
         String safeLang   = (language == null || language.isBlank() || "all".equalsIgnoreCase(language))
                 ? "all" : language.toLowerCase();
 
-        // TMDB's trending feed ignores country, so this is the most popular titles streaming in Australia
-        String cacheKey = "tmdb:trending:au-streaming:v2:" + safeLang;
+        // TMDB's trending feed ignores country and age, so build it from recent releases
+        String country = RequestCountry.of(region);
+        String cacheKey = "tmdb:trending:" + country.toLowerCase() + ":recent:" + safeLang;
         String cached = redisTemplate.opsForValue().get(cacheKey);
         if (cached != null) {
             return deserializeList(cached, new TypeReference<>() {});
         }
 
-        List<MovieSearchResult> results = fetchPopularStreaming("all".equals(safeLang) ? null : safeLang);
+        List<MovieSearchResult> results = fetchRecentPopular("all".equals(safeLang) ? null : safeLang, country);
 
         if (!results.isEmpty()) cache(cacheKey, results, TRENDING_TTL);
         return results;
@@ -176,20 +178,23 @@ public class TMDBService {
         String safeLang = (language != null && NOW_PLAYING_LANGUAGES.contains(language.toLowerCase()))
                 ? language.toLowerCase() : "all";
 
-        String cacheKey = "tmdb:now_playing:" + safeLang;
+        String country = RequestCountry.current();
+        String cacheKey = "tmdb:now_playing:" + country.toLowerCase() + ":" + safeLang;
         String cached = redisTemplate.opsForValue().get(cacheKey);
         if (cached != null) {
             return deserializeList(cached, new TypeReference<>() {});
         }
 
-        // Theatrical (3) + limited theatrical (2) releases in India within the last 45 days.
+        // Theatrical (3) + limited theatrical (2) releases in the country within the last 45 days.
         // TMDB's /movie/now_playing skews to wide Hindi/English releases; discover with
         // with_original_language is what surfaces Malayalam/Tamil/Telugu/Kannada films.
         java.time.LocalDate today = java.time.LocalDate.now();
         UriComponentsBuilder builder = UriComponentsBuilder.fromHttpUrl(baseUrl + "/discover/movie")
                 .queryParam("api_key", apiKey)
                 .queryParam("language", "en-US")
-                .queryParam("region", "IN")
+                .queryParam("region", country)
+                // without this, cinema re-releases of old films are listed as new
+                .queryParam("primary_release_date.gte", today.minusMonths(6).toString())
                 .queryParam("with_release_type", "3|2")
                 .queryParam("release_date.gte", today.minusDays(45).toString())
                 .queryParam("release_date.lte", today.toString())
@@ -202,10 +207,24 @@ public class TMDBService {
         return results;
     }
 
-    private List<MovieSearchResult> fetchPopularStreaming(String language) {
-        List<MovieSearchResult> movies = fetchDiscover("movie", language);
-        List<MovieSearchResult> tv     = fetchDiscover("tv", language);
-        // Alternate movies and shows, each already sorted by popularity, 20 in total
+    /**
+     * Popular titles from the last year, streaming ones first. When few of them stream in the country
+     * (common for some languages), other recent releases fill the list rather than older titles.
+     */
+    private List<MovieSearchResult> fetchRecentPopular(String language, String country) {
+        List<MovieSearchResult> results = new ArrayList<>(
+                alternate(fetchDiscover("movie", language, country), fetchDiscover("tv", language, country)));
+        if (results.size() < 10) {
+            Set<String> seen = new java.util.HashSet<>();
+            results.forEach(r -> seen.add(r.mediaType() + r.tmdbId()));
+            alternate(fetchDiscover("movie", language, null), fetchDiscover("tv", language, null)).stream()
+                    .filter(r -> seen.add(r.mediaType() + r.tmdbId()))
+                    .forEach(results::add);
+        }
+        return results.stream().limit(20).toList();
+    }
+
+    private static List<MovieSearchResult> alternate(List<MovieSearchResult> movies, List<MovieSearchResult> tv) {
         List<MovieSearchResult> combined = new ArrayList<>();
         for (int i = 0; combined.size() < 20 && (i < movies.size() || i < tv.size()); i++) {
             if (i < movies.size()) combined.add(movies.get(i));
@@ -214,20 +233,27 @@ public class TMDBService {
         return combined;
     }
 
+    /** @param streamingCountry limit to titles streaming there, or null for any recent release */
     @SuppressWarnings("unchecked")
-    private List<MovieSearchResult> fetchDiscover(String mediaType, String language) {
-        String url = UriComponentsBuilder.fromHttpUrl(baseUrl + "/discover/" + mediaType)
+    private List<MovieSearchResult> fetchDiscover(String mediaType, String language, String streamingCountry) {
+        boolean tv = "tv".equals(mediaType);
+        String dateField = tv ? "first_air_date" : "primary_release_date";
+        java.time.LocalDate today = java.time.LocalDate.now();
+        UriComponentsBuilder builder = UriComponentsBuilder.fromHttpUrl(baseUrl + "/discover/" + mediaType)
                 .queryParam("api_key", apiKey)
                 .queryParam("language", "en-US")
                 .queryParam("sort_by", "popularity.desc")
-                .queryParam("watch_region", "AU")
-                .queryParam("with_watch_monetization_types", "flatrate|free|ads")
-                .queryParam("without_genres", "10763,10764,10767")
-                .queryParam("vote_count.gte", 100)
+                .queryParam(dateField + ".gte", today.minusMonths(tv ? 18 : 12).toString())
+                .queryParam(dateField + ".lte", today.toString())
                 .queryParamIfPresent("with_original_language", java.util.Optional.ofNullable(language))
-                .queryParam("page", 1)
-                .build()
-                .toUriString();
+                .queryParam("page", 1);
+        if (streamingCountry != null) {
+            builder.queryParam("watch_region", streamingCountry)
+                    .queryParam("with_watch_monetization_types", "flatrate|free|ads");
+        }
+        if (tv) builder.queryParam("without_genres", "10763,10764,10767");  // news, reality, talk
+        if (language == null || "en".equals(language)) builder.queryParam("vote_count.gte", 20);
+        String url = builder.build().toUriString();
         try {
             Map<String, Object> response = fetchMap(url);
             if (response == null || !response.containsKey("results")) return Collections.emptyList();
@@ -236,7 +262,7 @@ public class TMDBService {
                     .map(r -> {
                         // Discover endpoints don't include media_type — inject it
                         java.util.HashMap<String, Object> copy = new java.util.HashMap<>(r);
-                        copy.put("media_type", mediaType.equals("tv") ? "tv" : "movie");
+                        copy.put("media_type", tv ? "tv" : "movie");
                         return copy;
                     })
                     .map(this::mapToSearchResult)
@@ -281,6 +307,7 @@ public class TMDBService {
     }
 
     public List<MovieSearchResult> discoverByFilters(
+            String country,
             String mediaType,
             String sortBy,
             String withProviders,
@@ -290,7 +317,7 @@ public class TMDBService {
             Integer voteCountLte) {
 
         String safeProviders = withProviders != null ? withProviders.replace("|", "_") : "any";
-        String cacheKey = String.format("tmdb:discover:au:%s:%s:%s:%s:%s:%s:%s",
+        String cacheKey = String.format("tmdb:discover:" + country.toLowerCase() + ":%s:%s:%s:%s:%s:%s:%s",
                 mediaType, sortBy, safeProviders,
                 withGenreIds != null ? withGenreIds : "any",
                 voteAverageGte != null ? voteAverageGte : "any",
@@ -307,7 +334,7 @@ public class TMDBService {
                 .fromHttpUrl(baseUrl + "/discover/" + resolvedType)
                 .queryParam("api_key", apiKey)
                 .queryParam("language", "en-US")
-                .queryParam("watch_region", "AU")
+                .queryParam("watch_region", country)
                 .queryParam("sort_by", sortBy)
                 .queryParam("page", 1);
 

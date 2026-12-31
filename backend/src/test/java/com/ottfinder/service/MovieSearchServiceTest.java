@@ -54,7 +54,7 @@ class MovieSearchServiceTest {
                 "https://netflix.com/title/...", null);
 
         when(tmdbService.search("Dune")).thenReturn(List.of(tmdbResult));
-        when(ottService.findAvailability(693134, "movie", "Dune: Part Two"))
+        when(ottService.findAvailability(693134, "movie", "Dune: Part Two", "AU"))
                 .thenReturn(List.of(netflix));
         when(movieRepository.existsByTmdbId(anyInt())).thenReturn(true);
 
@@ -81,7 +81,7 @@ class MovieSearchServiceTest {
                 1, "Some Movie", null, null, null, null, "movie", 7.0, Collections.emptyList());
 
         when(tmdbService.search("test")).thenReturn(List.of(tmdbResult));
-        when(ottService.findAvailability(anyInt(), anyString(), anyString()))
+        when(ottService.findAvailability(anyInt(), anyString(), anyString(), anyString()))
                 .thenThrow(new RuntimeException("JustWatch down"));
         when(movieRepository.existsByTmdbId(anyInt())).thenReturn(true);
 
@@ -97,7 +97,7 @@ class MovieSearchServiceTest {
                 999, "New Movie", null, null, null, "2024-01-01", "movie", 7.5, Collections.emptyList());
 
         when(tmdbService.search("new")).thenReturn(List.of(tmdbResult));
-        when(ottService.findAvailability(anyInt(), anyString(), anyString()))
+        when(ottService.findAvailability(anyInt(), anyString(), anyString(), anyString()))
                 .thenReturn(Collections.emptyList());
         when(movieRepository.existsByTmdbId(999)).thenReturn(false);
 

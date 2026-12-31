@@ -2,6 +2,7 @@ package com.ottfinder.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ottfinder.config.RequestCountry;
 import com.ottfinder.dto.response.OttAvailability;
 import com.ottfinder.repository.MovieAvailabilityRepository;
 import lombok.RequiredArgsConstructor;
@@ -36,7 +37,6 @@ public class OTTAvailabilityService {
     private static final String JUSTWATCH_GRAPHQL_URL = "https://apis.justwatch.com/graphql";
     private static final String JUSTWATCH_IMAGE_URL = "https://images.justwatch.com";
     private static final Duration AVAILABILITY_TTL = Duration.ofHours(6);
-    private static final String COUNTRY = "AU";
     private static final Set<String> INCLUDED_OFFERS = Set.of("FLATRATE", "FREE", "ADS");
     private static final Pattern VARIANT_SUFFIX =
             Pattern.compile(
@@ -49,16 +49,20 @@ public class OTTAvailabilityService {
             "paramountplus", "Paramount+", "appletv", "Apple TV+", "binge", "Binge");
 
     public List<OttAvailability> findAvailability(Integer tmdbId, String mediaType, String title) {
+        return findAvailability(tmdbId, mediaType, title, RequestCountry.current());
+    }
+
+    public List<OttAvailability> findAvailability(Integer tmdbId, String mediaType, String title, String country) {
         String type = "tv".equals(mediaType) ? "tv" : "movie";
-        String cacheKey = "ott:availability:au:v2:" + type + ":" + tmdbId;
+        String cacheKey = "ott:availability:" + country.toLowerCase() + ":v2:" + type + ":" + tmdbId;
         String cached = redisTemplate.opsForValue().get(cacheKey);
         if (cached != null) {
             return deserializeList(cached);
         }
 
         // Admin-seeded Australian entries take precedence; JustWatch fills the rest
-        List<OttAvailability> seeded = fetchFromDb(tmdbId);
-        List<OttAvailability> jw = fetchFromJustWatch(tmdbId, type, title);
+        List<OttAvailability> seeded = fetchFromDb(tmdbId, country);
+        List<OttAvailability> jw = fetchFromJustWatch(tmdbId, type, title, country);
 
         Map<String, OttAvailability> merged = new LinkedHashMap<>();
         seeded.forEach(a -> merged.put(a.platformName(), a));
@@ -69,10 +73,10 @@ public class OTTAvailabilityService {
         return result;
     }
 
-    private List<OttAvailability> fetchFromDb(Integer tmdbId) {
+    private List<OttAvailability> fetchFromDb(Integer tmdbId, String country) {
         try {
             return availabilityRepository.findByMovieTmdbId(tmdbId).stream()
-                    .filter(ma -> COUNTRY.equals(ma.getPlatform().getCountryCode()))
+                    .filter(ma -> country.equals(ma.getPlatform().getCountryCode()))
                     .map(ma -> new OttAvailability(
                             ma.getPlatform().getName(),
                             ma.getPlatform().getDisplayName(),
@@ -89,19 +93,19 @@ public class OTTAvailabilityService {
 
     /** @return null when the lookup itself failed, an empty list when nothing is available */
     @SuppressWarnings("unchecked")
-    private List<OttAvailability> fetchFromJustWatch(Integer tmdbId, String type, String title) {
+    private List<OttAvailability> fetchFromJustWatch(Integer tmdbId, String type, String title, String country) {
         try {
             String safeTitle = title.replace("\\", "\\\\").replace("\"", "\\\"");
             String query = """
                     query {
-                      popularTitles(country: AU, first: 10, filter: { searchQuery: "%s" }) {
+                      popularTitles(country: %2$s, first: 10, filter: { searchQuery: "%1$s" }) {
                         edges {
                           node {
                             objectType
-                            content(country: AU, language: "en") {
+                            content(country: %2$s, language: "en") {
                               externalIds { tmdbId }
                             }
-                            offers(country: AU, platform: WEB) {
+                            offers(country: %2$s, platform: WEB) {
                               monetizationType
                               standardWebURL
                               package { clearName icon(profile: S100, format: PNG) }
@@ -110,7 +114,7 @@ public class OTTAvailabilityService {
                         }
                       }
                     }
-                    """.formatted(safeTitle);
+                    """.formatted(safeTitle, country);
 
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);

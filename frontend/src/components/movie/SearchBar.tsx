@@ -1,3 +1,4 @@
+import { useRegion } from '@/context/RegionContext'
 import { useRef, useState, useEffect } from 'react'
 import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export function SearchBar({ defaultValue = '', autoFocus = false, showAiLink = false }: Props) {
+  const { region } = useRegion()
   const [value, setValue] = useState(defaultValue)
   const [suggestions, setSuggestions] = useState<MovieSearchResult[]>([])
   const [showSuggestions, setShowSuggestions] = useState(false)
@@ -93,7 +95,7 @@ export function SearchBar({ defaultValue = '', autoFocus = false, showAiLink = f
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Escape') setShowSuggestions(false) }}
           onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
-          placeholder="Search movies and shows streaming in Australia…"
+          placeholder={`Search movies and shows streaming in ${region.label}…`}
           className="w-full pl-12 pr-12 py-4 bg-cinema-navy border border-cinema-navy-border rounded-xl text-cinema-text font-body placeholder:text-cinema-muted focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all"
         />
         {value && (

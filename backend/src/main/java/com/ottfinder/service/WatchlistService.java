@@ -1,5 +1,6 @@
 package com.ottfinder.service;
 
+import com.ottfinder.config.RequestCountry;
 import com.ottfinder.dto.response.ImportAddResult;
 import com.ottfinder.dto.response.MovieSearchResult;
 import com.ottfinder.dto.response.OttAvailability;
@@ -76,9 +77,10 @@ public class WatchlistService {
      * the wait are returned without platforms; their lookups finish and fill the cache.
      */
     private List<WatchlistItem> toWatchlistItems(List<Watchlist> entries) {
+        String country = RequestCountry.current();  // the lookups below run on other threads
         List<CompletableFuture<WatchlistItem>> futures = entries.stream()
                 .map(w -> CompletableFuture
-                        .supplyAsync(() -> toWatchlistItem(w), availabilityExecutor)
+                        .supplyAsync(() -> toWatchlistItem(w, country), availabilityExecutor)
                         .exceptionally(ex -> toWatchlistItem(w, Collections.emptyList())))
                 .toList();
         try {
@@ -184,7 +186,7 @@ public class WatchlistService {
         return watchlistRepository
                 .findExpiringByUserId(user.getId(), cutoff)
                 .stream()
-                .map(this::toWatchlistItem)
+                .map(w -> toWatchlistItem(w))
                 .toList();
     }
 
@@ -241,11 +243,15 @@ public class WatchlistService {
     }
 
     private WatchlistItem toWatchlistItem(Watchlist w) {
+        return toWatchlistItem(w, RequestCountry.current());
+    }
+
+    private WatchlistItem toWatchlistItem(Watchlist w, String country) {
         Movie m = w.getMovie();
         // Use OTTAvailabilityService (Redis-first → JustWatch fallback) so the
         // watchlist shows the same platforms as the movie detail page.
         List<OttAvailability> platforms = ottAvailabilityService
-                .findAvailability(m.getTmdbId(), m.getMediaType(), m.getTitle());
+                .findAvailability(m.getTmdbId(), m.getMediaType(), m.getTitle(), country);
         return toWatchlistItem(w, platforms);
     }
 

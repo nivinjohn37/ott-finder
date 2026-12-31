@@ -1,3 +1,4 @@
+import { useRegion } from '@/context/RegionContext'
 import { motion } from 'framer-motion'
 import { Navigate } from 'react-router-dom'
 import { User, Film, Tv, Eye, Bookmark, Calendar, Camera, Loader2, Pencil, Check, X, Star, Heart } from 'lucide-react'
@@ -21,17 +22,8 @@ const GENRE_OPTIONS = [
   'Thriller', 'War', 'Western',
 ]
 
-const PLATFORM_OPTIONS = [
-  { name: 'netflix', label: 'Netflix' },
-  { name: 'primevideo', label: 'Prime Video' },
-  { name: 'disneyplus', label: 'Disney+' },
-  { name: 'stan', label: 'Stan' },
-  { name: 'binge', label: 'Binge' },
-  { name: 'paramountplus', label: 'Paramount+' },
-  { name: 'appletv', label: 'Apple TV+' },
-]
-
 export function ProfilePage() {
+  const { region } = useRegion()
   const { user, refreshUser } = useAuth()
   const { data: watchlist, isLoading } = useWatchlist()
   const { data: stats } = useUserStats()
@@ -364,7 +356,7 @@ export function ProfilePage() {
           <div className="mb-6">
             <p className="text-cinema-muted text-xs font-body font-semibold uppercase tracking-wider mb-3">Preferred Platforms</p>
             <div className="flex flex-wrap gap-2">
-              {PLATFORM_OPTIONS.map((p) => {
+              {region.platforms.map((p) => {
                 const active = selectedPlatforms.has(p.name)
                 return (
                   <button

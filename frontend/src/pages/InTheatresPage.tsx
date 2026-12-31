@@ -1,3 +1,4 @@
+import { useRegion } from '@/context/RegionContext'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
@@ -6,7 +7,7 @@ import { useNowPlaying } from '@/hooks/useMovies'
 import { SkeletonGrid } from '@/components/common/SkeletonCard'
 import { EmptyState } from '@/components/common/EmptyState'
 import { RatingBadge } from '@/components/common/RatingBadge'
-import { bookMyShowSearchUrl } from '@/lib/booking'
+import { ticketLink } from '@/lib/booking'
 import type { MovieSearchResult } from '@/types'
 
 const LANGUAGES = [
@@ -22,7 +23,9 @@ const LANGUAGES = [
 const PLACEHOLDER = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 450'%3E%3Crect width='300' height='450' fill='%230d1421'/%3E%3Crect x='115' y='190' width='70' height='70' rx='4' fill='none' stroke='%231d2c3e' stroke-width='2'/%3E%3Ccircle cx='135' cy='210' r='8' fill='%231d2c3e'/%3E%3Cpolygon points='115,260 142,234 163,248 185,228 185,260' fill='%231d2c3e'/%3E%3C/svg%3E"
 
 function TheatreCard({ movie }: { movie: MovieSearchResult }) {
+  const { region } = useRegion()
   const [imgError, setImgError] = useState(false)
+  const tickets = ticketLink(movie.title, region)
   const posterSrc = imgError || !movie.posterUrl ? PLACEHOLDER : movie.posterUrl
 
   return (
@@ -56,16 +59,16 @@ function TheatreCard({ movie }: { movie: MovieSearchResult }) {
         </Link>
         <p className="font-body text-2xs text-cinema-muted mt-0.5 mb-2.5">
           {movie.releaseDate
-            ? `Released ${new Date(movie.releaseDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`
+            ? `Released ${new Date(movie.releaseDate).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}`
             : '—'}
         </p>
         <a
-          href={bookMyShowSearchUrl(movie.title)}
+          href={tickets.url}
           target="_blank"
           rel="noopener noreferrer"
           className="flex items-center justify-center gap-1.5 w-full py-2 rounded-lg accent-gradient text-white text-xs font-body font-semibold hover:shadow-accent-glow transition-shadow"
         >
-          <Ticket size={13} /> Book Tickets
+          <Ticket size={13} /> {tickets.label}
         </a>
       </div>
     </motion.div>
@@ -73,6 +76,7 @@ function TheatreCard({ movie }: { movie: MovieSearchResult }) {
 }
 
 export function InTheatresPage() {
+  const { region } = useRegion()
   const [language, setLanguage] = useState('all')
   const { data, isLoading, isError } = useNowPlaying(language)
 
@@ -86,7 +90,7 @@ export function InTheatresPage() {
             <Ticket size={24} className="text-accent" /> In Theatres Now
           </h1>
           <p className="text-cinema-muted text-sm font-body mt-0.5">
-            Playing on the big screen across India — book your seats on BookMyShow
+            Recent releases playing in cinemas in {region.label}
           </p>
         </div>
       </div>

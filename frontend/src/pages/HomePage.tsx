@@ -1,3 +1,4 @@
+import { useRegion } from '@/context/RegionContext'
 import { motion } from 'framer-motion'
 import { TrendingUp, Search, Star, Sparkles, Clock, Tv, User } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -13,11 +14,12 @@ import { useRecentlyViewed } from '@/hooks/useRecentlyViewed'
 import { useAuth } from '@/context/AuthContext'
 
 export function HomePage() {
+  const { region } = useRegion()
   const { data: trending, isLoading, isError } = useTrending()
   const { data: shelves } = useShelves()
   const { items: recentlyViewed, clearAll } = useRecentlyViewed()
   const { user } = useAuth()
-  const trendingLabel = 'Trending in Australia'
+  const trendingLabel = `Trending in ${region.label}`
 
   return (
     <div>

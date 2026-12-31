@@ -1,3 +1,4 @@
+import { REGIONS } from '@/lib/region'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Dice6, Star, RotateCcw, Bookmark, ExternalLink, BookmarkCheck } from 'lucide-react'
@@ -8,15 +9,9 @@ import { useAuth } from '@/context/AuthContext'
 import type { MovieSearchResult } from '@/types'
 import { getPlatformColor } from '@/types'
 
-const PLATFORM_LABELS: Record<string, string> = {
-  netflix: 'Netflix',
-  primevideo: 'Prime Video',
-  disneyplus: 'Disney+',
-  stan: 'Stan',
-  binge: 'Binge',
-  paramountplus: 'Paramount+',
-  appletv: 'Apple TV+',
-}
+const PLATFORM_LABELS: Record<string, string> = Object.fromEntries(
+  REGIONS.flatMap((r) => r.platforms.map((p) => [p.name, p.label]))
+)
 
 // Deceleration timing steps (ms) — each step is longer than the last
 const SPIN_STEPS = [50, 55, 65, 75, 90, 110, 140, 180, 235, 315, 430, 590, 800]

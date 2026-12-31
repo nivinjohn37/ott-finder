@@ -1,3 +1,4 @@
+import { useRegion } from '@/context/RegionContext'
 import { useState } from 'react'
 import { TrendingUp } from 'lucide-react'
 import { useTrending } from '@/hooks/useMovies'
@@ -19,8 +20,9 @@ const LANGUAGES = [
 ]
 
 export function TrendingPage() {
+  const { region } = useRegion()
   const [language, setLanguage] = useState('all')
-  const { data, isLoading, isError } = useTrending(undefined, language)
+  const { data, isLoading, isError } = useTrending(region.code, language)
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -29,10 +31,10 @@ export function TrendingPage() {
         <div className="w-1 h-8 rounded-full bg-accent" />
         <div>
           <h1 className="font-heading font-bold text-2xl text-cinema-text flex items-center gap-2">
-            <TrendingUp size={24} className="text-accent" /> 🇦🇺 Trending in Australia
+            <TrendingUp size={24} className="text-accent" /> {region.flag} Trending in {region.label}
           </h1>
           <p className="text-cinema-muted text-sm font-body mt-0.5">
-            Most popular movies and shows streaming in Australia right now
+            Popular recent movies and shows in {region.label}
           </p>
         </div>
       </div>

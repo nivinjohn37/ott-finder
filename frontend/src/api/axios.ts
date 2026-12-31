@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { signOut } from 'firebase/auth'
 import { auth } from '@/lib/firebase'
+import { getRegion } from '@/lib/region'
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL ? `${import.meta.env.VITE_API_BASE_URL}/api` : '/api',
@@ -8,6 +9,7 @@ const api = axios.create({
 })
 
 api.interceptors.request.use(async (config) => {
+  config.params = { ...config.params, region: getRegion().code }
   const user = auth.currentUser
   if (user) {
     const token = await user.getIdToken()

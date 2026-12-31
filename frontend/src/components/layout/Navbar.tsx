@@ -1,3 +1,4 @@
+import { useRegion, REGIONS } from '@/context/RegionContext'
 import { useState, useEffect, useRef } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -11,6 +12,7 @@ export function Navbar() {
   const [scrolled, setScrolled] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
+  const { region, setRegion } = useRegion()
   const { user, signInWithGoogle, logout } = useAuth()
   const { theme, toggle } = useTheme()
   const { data: me } = useCurrentUser()
@@ -77,6 +79,22 @@ export function Navbar() {
               >
                 <Search size={20} />
               </button>
+
+              <div className="flex rounded-lg border border-cinema-navy-border p-0.5" role="group" aria-label="Country">
+                {REGIONS.map((r) => (
+                  <button
+                    key={r.code}
+                    onClick={() => setRegion(r)}
+                    aria-pressed={region.code === r.code}
+                    title={r.label}
+                    className={`px-2 py-1 rounded-md text-xs font-body transition-colors ${
+                      region.code === r.code ? 'bg-accent text-white' : 'text-cinema-muted hover:text-cinema-text'
+                    }`}
+                  >
+                    {r.flag}<span className="hidden sm:inline ml-1">{r.code}</span>
+                  </button>
+                ))}
+              </div>
 
               <button
                 onClick={toggle}

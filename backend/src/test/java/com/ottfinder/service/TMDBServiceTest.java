@@ -101,10 +101,10 @@ class TMDBServiceTest {
         assertThat(results.get(0).mediaType()).isEqualTo("movie");
         verify(restTemplate).getForObject(
                 argThat((String url) -> url.contains("with_original_language=ml")
-                        && url.contains("region=IN")
+                        && url.contains("region=AU")
                         && url.contains("with_release_type")),
                 eq(byte[].class));
-        verify(valueOps).set(eq("tmdb:now_playing:ml"), anyString(), any());
+        verify(valueOps).set(eq("tmdb:now_playing:au:ml"), anyString(), any());
     }
 
     @Test
