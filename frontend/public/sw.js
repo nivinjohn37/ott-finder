@@ -38,6 +38,7 @@ self.addEventListener('fetch', (event) => {
   if (url.hostname.includes('googleapis.com')) return
   if (url.hostname.includes('tmdb.org')) return
   if (url.hostname.includes('firebaseapp.com')) return
+  if (url.pathname.startsWith('/__/')) return // Firebase sign-in pages must never be cached
 
   // Network-first for navigation (always get fresh HTML)
   if (request.mode === 'navigate') {
