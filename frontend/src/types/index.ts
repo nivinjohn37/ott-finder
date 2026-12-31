@@ -279,6 +279,14 @@ export interface ShelvesResult {
 export type MediaType = 'movie' | 'tv'
 
 export const PLATFORM_COLORS: Record<string, string> = {
+  disneyplus: '#4C7BE8',
+  stan: '#0A9BF5',
+  binge: '#B44CF0',
+  paramountplus: '#2F7BFF',
+  appletv: '#A0A0A8',
+  hbomax: '#8B5CF6',
+  abciview: '#E0457B',
+  sbsondemand: '#F2A33A',
   netflix: '#E50914',
   primevideo: '#00A8E0',
   prime: '#00A8E0',

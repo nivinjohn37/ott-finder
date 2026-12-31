@@ -24,11 +24,11 @@ const GENRE_OPTIONS = [
 const PLATFORM_OPTIONS = [
   { name: 'netflix', label: 'Netflix' },
   { name: 'primevideo', label: 'Prime Video' },
-  { name: 'hotstar', label: 'Disney+ Hotstar' },
-  { name: 'jiocinema', label: 'JioCinema' },
-  { name: 'sonyliv', label: 'SonyLIV' },
-  { name: 'zee5', label: 'ZEE5' },
-  { name: 'mxplayer', label: 'MX Player' },
+  { name: 'disneyplus', label: 'Disney+' },
+  { name: 'stan', label: 'Stan' },
+  { name: 'binge', label: 'Binge' },
+  { name: 'paramountplus', label: 'Paramount+' },
+  { name: 'appletv', label: 'Apple TV+' },
 ]
 
 export function ProfilePage() {

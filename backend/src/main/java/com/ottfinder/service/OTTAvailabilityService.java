@@ -3,9 +3,7 @@ package com.ottfinder.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ottfinder.dto.response.OttAvailability;
-import com.ottfinder.entity.OttPlatform;
 import com.ottfinder.repository.MovieAvailabilityRepository;
-import com.ottfinder.repository.OttPlatformRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -18,9 +16,12 @@ import org.springframework.web.client.RestTemplate;
 
 import java.time.Duration;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
@@ -29,36 +30,47 @@ public class OTTAvailabilityService {
 
     private final RestTemplate restTemplate;
     private final StringRedisTemplate redisTemplate;
-    private final OttPlatformRepository platformRepository;
     private final MovieAvailabilityRepository availabilityRepository;
     private final ObjectMapper objectMapper;
 
     private static final String JUSTWATCH_GRAPHQL_URL = "https://apis.justwatch.com/graphql";
+    private static final String JUSTWATCH_IMAGE_URL = "https://images.justwatch.com";
     private static final Duration AVAILABILITY_TTL = Duration.ofHours(6);
+    private static final String COUNTRY = "AU";
+    private static final Set<String> INCLUDED_OFFERS = Set.of("FLATRATE", "FREE", "ADS");
+    private static final Pattern VARIANT_SUFFIX =
+            Pattern.compile("( Amazon Channel| Apple TV Channel| Standard with Ads| with Ads)$");
+    private static final Map<String, String> KEY_ALIASES =
+            Map.of("amazonprimevideo", "primevideo", "appletvplus", "appletv");
+    private static final Map<String, String> DISPLAY_NAMES = Map.of(
+            "primevideo", "Prime Video", "disneyplus", "Disney+",
+            "paramountplus", "Paramount+", "appletv", "Apple TV+");
 
     public List<OttAvailability> findAvailability(Integer tmdbId, String mediaType, String title) {
-        String cacheKey = "ott:availability:" + tmdbId;
+        String type = "tv".equals(mediaType) ? "tv" : "movie";
+        String cacheKey = "ott:availability:au:" + type + ":" + tmdbId;
         String cached = redisTemplate.opsForValue().get(cacheKey);
         if (cached != null) {
             return deserializeList(cached);
         }
 
-        // Admin-seeded DB entries take precedence; JustWatch fills the rest
+        // Admin-seeded Australian entries take precedence; JustWatch fills the rest
         List<OttAvailability> seeded = fetchFromDb(tmdbId);
-        List<OttAvailability> jw = fetchFromJustWatch(tmdbId, title);
+        List<OttAvailability> jw = fetchFromJustWatch(tmdbId, type, title);
 
         Map<String, OttAvailability> merged = new LinkedHashMap<>();
         seeded.forEach(a -> merged.put(a.platformName(), a));
-        jw.forEach(a -> merged.putIfAbsent(a.platformName(), a));
+        if (jw != null) jw.forEach(a -> merged.putIfAbsent(a.platformName(), a));
 
         List<OttAvailability> result = List.copyOf(merged.values());
-        cache(cacheKey, result);
+        if (jw != null) cache(cacheKey, result);  // a failed lookup is retried next time
         return result;
     }
 
     private List<OttAvailability> fetchFromDb(Integer tmdbId) {
         try {
             return availabilityRepository.findByMovieTmdbId(tmdbId).stream()
+                    .filter(ma -> COUNTRY.equals(ma.getPlatform().getCountryCode()))
                     .map(ma -> new OttAvailability(
                             ma.getPlatform().getName(),
                             ma.getPlatform().getDisplayName(),
@@ -73,22 +85,24 @@ public class OTTAvailabilityService {
         }
     }
 
+    /** @return null when the lookup itself failed, an empty list when nothing is available */
     @SuppressWarnings("unchecked")
-    private List<OttAvailability> fetchFromJustWatch(Integer tmdbId, String title) {
+    private List<OttAvailability> fetchFromJustWatch(Integer tmdbId, String type, String title) {
         try {
             String safeTitle = title.replace("\\", "\\\\").replace("\"", "\\\"");
             String query = """
                     query {
-                      popularTitles(country: IN, first: 10, filter: { searchQuery: "%s" }) {
+                      popularTitles(country: AU, first: 10, filter: { searchQuery: "%s" }) {
                         edges {
                           node {
-                            content(country: IN, language: "en") {
+                            objectType
+                            content(country: AU, language: "en") {
                               externalIds { tmdbId }
                             }
-                            offers(country: IN, platform: WEB) {
+                            offers(country: AU, platform: WEB) {
                               monetizationType
                               standardWebURL
-                              package { packageId clearName }
+                              package { clearName icon(profile: S100, format: PNG) }
                             }
                           }
                         }
@@ -108,7 +122,7 @@ public class OTTAvailabilityService {
 
             if (response == null || response.containsKey("errors")) {
                 log.warn("JustWatch GraphQL error for tmdbId={}", tmdbId);
-                return Collections.emptyList();
+                return null;
             }
 
             Map<String, Object> data = (Map<String, Object>) response.get("data");
@@ -116,12 +130,14 @@ public class OTTAvailabilityService {
             List<Map<String, Object>> edges = (List<Map<String, Object>>) popularTitles.get("edges");
 
             String tmdbIdStr = String.valueOf(tmdbId);
+            String objectType = "tv".equals(type) ? "SHOW" : "MOVIE";  // TMDB ids repeat across the two
             Map<String, Object> matchedNode = edges.stream()
                     .map(e -> (Map<String, Object>) e.get("node"))
                     .filter(node -> {
                         Map<String, Object> content = (Map<String, Object>) node.get("content");
                         Map<String, Object> externalIds = (Map<String, Object>) content.get("externalIds");
-                        return externalIds != null && tmdbIdStr.equals(externalIds.get("tmdbId"));
+                        return objectType.equals(node.get("objectType"))
+                                && externalIds != null && tmdbIdStr.equals(externalIds.get("tmdbId"));
                     })
                     .findFirst()
                     .orElse(null);
@@ -131,50 +147,53 @@ public class OTTAvailabilityService {
                 return Collections.emptyList();
             }
 
-            return extractOffers(matchedNode, tmdbId);
+            return extractOffers(matchedNode);
 
         } catch (RestClientException ex) {
             log.warn("JustWatch API unavailable for tmdbId={}: {}", tmdbId, ex.getMessage());
-            return Collections.emptyList();
+            return null;
         } catch (Exception ex) {
             log.warn("JustWatch parsing failed for tmdbId={}: {}", tmdbId, ex.getMessage());
-            return Collections.emptyList();
+            return null;
         }
     }
 
+    /** Subscription and free offers, one per service, preferring the service's own plain listing. */
     @SuppressWarnings("unchecked")
-    private List<OttAvailability> extractOffers(Map<String, Object> node, Integer tmdbId) {
+    private List<OttAvailability> extractOffers(Map<String, Object> node) {
         List<Map<String, Object>> offers =
                 (List<Map<String, Object>>) node.getOrDefault("offers", Collections.emptyList());
 
-        return offers.stream()
-                .filter(o -> "FLATRATE".equals(o.get("monetizationType")))
-                .map(o -> {
-                    Map<String, Object> pkg = (Map<String, Object>) o.get("package");
-                    Integer packageId = toInt(pkg.get("packageId"));
-                    String deepLink = (String) o.get("standardWebURL");
-                    return platformRepository.findByJustwatchProviderId(packageId)
-                            .map(platform -> buildAvailability(platform, deepLink))
-                            .orElse(null);
-                })
-                .filter(java.util.Objects::nonNull)
-                .distinct()
-                .toList();
+        Map<String, OttAvailability> byService = new LinkedHashMap<>();
+        offers.stream()
+                .filter(o -> INCLUDED_OFFERS.contains(String.valueOf(o.get("monetizationType"))))
+                .sorted(Comparator
+                        .comparing((Map<String, Object> o) -> isVariant(packageName(o)))
+                        .thenComparing(o -> !"FLATRATE".equals(o.get("monetizationType"))))
+                .forEach(o -> {
+                    String name = packageName(o);
+                    String base = VARIANT_SUFFIX.matcher(name).replaceAll("");
+                    String key = base.toLowerCase().replace("+", "plus").replaceAll("[^a-z0-9]", "");
+                    key = KEY_ALIASES.getOrDefault(key, key);
+                    String display = DISPLAY_NAMES.getOrDefault(key, name);
+                    Object icon = ((Map<String, Object>) o.get("package")).get("icon");
+                    byService.putIfAbsent(key, new OttAvailability(
+                            key,
+                            display,
+                            icon != null ? JUSTWATCH_IMAGE_URL + icon : null,
+                            (String) o.get("standardWebURL"),
+                            null));
+                });
+        return List.copyOf(byService.values());
     }
 
-    private OttAvailability buildAvailability(OttPlatform platform, String deepLink) {
-        return new OttAvailability(
-                platform.getName(),
-                platform.getDisplayName(),
-                platform.getLogoUrl(),
-                deepLink,
-                null
-        );
+    @SuppressWarnings("unchecked")
+    private static String packageName(Map<String, Object> offer) {
+        return String.valueOf(((Map<String, Object>) offer.get("package")).get("clearName"));
     }
 
-    private Integer toInt(Object val) {
-        if (val instanceof Number n) return n.intValue();
-        return null;
+    private static boolean isVariant(String name) {
+        return VARIANT_SUFFIX.matcher(name).find();
     }
 
     private void cache(String key, Object value) {

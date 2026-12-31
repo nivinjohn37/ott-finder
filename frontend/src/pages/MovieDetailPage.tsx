@@ -230,7 +230,7 @@ export function MovieDetailPage() {
             ) : (
               <div className="mb-6 px-4 py-3 rounded-lg bg-cinema-navy border border-cinema-navy-border">
                 <p className="text-cinema-muted font-body text-sm">
-                  Availability unknown — this title may not be indexed yet. Add to watchlist and we'll notify you when it lands on an Indian OTT platform.
+                  Availability unknown — this title may not be indexed yet. Add to watchlist and we'll notify you when it lands on an Australian streaming service.
                 </p>
               </div>
             )}

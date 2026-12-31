@@ -22,12 +22,14 @@ const SORT_OPTIONS: { value: SortBy; label: string }[] = [
 
 const PLATFORMS = [
   { name: 'netflix', label: 'Netflix' },
-  { name: 'primevideo', label: 'Prime' },
-  { name: 'hotstar', label: 'Hotstar' },
-  { name: 'jiocinema', label: 'JioCinema' },
-  { name: 'sonyliv', label: 'SonyLIV' },
-  { name: 'zee5', label: 'ZEE5' },
-  { name: 'mxplayer', label: 'MX Player' },
+  { name: 'primevideo', label: 'Prime Video' },
+  { name: 'disneyplus', label: 'Disney+' },
+  { name: 'stan', label: 'Stan' },
+  { name: 'binge', label: 'Binge' },
+  { name: 'paramountplus', label: 'Paramount+' },
+  { name: 'appletv', label: 'Apple TV+' },
+  { name: 'abciview', label: 'ABC iview' },
+  { name: 'sbsondemand', label: 'SBS On Demand' },
 ]
 
 const NL_EXAMPLES = [
@@ -383,7 +385,7 @@ export function SearchPage() {
                 <EmptyState
                   icon={<Search size={28} />}
                   title="Search for movies & shows"
-                  description="Find what's streaming on Netflix, Prime, Hotstar, JioCinema and more."
+                  description="Find what's streaming on Netflix, Prime, Stan, Binge and more."
                 />
               ) : isLoading || isFetching ? (
                 <SkeletonGrid count={12} />

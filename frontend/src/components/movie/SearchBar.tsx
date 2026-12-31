@@ -93,7 +93,7 @@ export function SearchBar({ defaultValue = '', autoFocus = false, showAiLink = f
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Escape') setShowSuggestions(false) }}
           onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
-          placeholder="Search movies and shows on Indian OTT…"
+          placeholder="Search movies and shows streaming in Australia…"
           className="w-full pl-12 pr-12 py-4 bg-cinema-navy border border-cinema-navy-border rounded-xl text-cinema-text font-body placeholder:text-cinema-muted focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all"
         />
         {value && (

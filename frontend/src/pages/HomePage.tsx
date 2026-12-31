@@ -2,7 +2,6 @@ import { motion } from 'framer-motion'
 import { TrendingUp, Search, Star, Sparkles, Clock, Tv, User } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useTrending, useShelves } from '@/hooks/useMovies'
-import { useRegion } from '@/context/RegionContext'
 import { HeroSection } from '@/components/movie/HeroSection'
 import { MovieGrid } from '@/components/movie/MovieGrid'
 import { SkeletonGrid } from '@/components/common/SkeletonCard'
@@ -14,12 +13,11 @@ import { useRecentlyViewed } from '@/hooks/useRecentlyViewed'
 import { useAuth } from '@/context/AuthContext'
 
 export function HomePage() {
-  const { region } = useRegion()
-  const { data: trending, isLoading, isError } = useTrending(region.code)
+  const { data: trending, isLoading, isError } = useTrending()
   const { data: shelves } = useShelves()
   const { items: recentlyViewed, clearAll } = useRecentlyViewed()
   const { user } = useAuth()
-  const trendingLabel = region.code === 'global' ? 'Trending Globally' : `Trending in ${region.label}`
+  const trendingLabel = 'Trending in Australia'
 
   return (
     <div>

@@ -50,7 +50,7 @@ export function WatchlistPage() {
         <EmptyState
           icon={<LogIn size={28} />}
           title="Sign in to see your watchlist"
-          description="Keep track of movies and shows you want to watch across all Indian OTT platforms."
+          description="Keep track of movies and shows you want to watch across Australian streaming services."
           action={
             <button
               onClick={signInWithGoogle}

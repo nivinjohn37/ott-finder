@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { TrendingUp } from 'lucide-react'
 import { useTrending } from '@/hooks/useMovies'
-import { useRegion } from '@/context/RegionContext'
 import { MovieGrid } from '@/components/movie/MovieGrid'
 import { SkeletonGrid } from '@/components/common/SkeletonCard'
 import { EmptyState } from '@/components/common/EmptyState'
@@ -20,13 +19,8 @@ const LANGUAGES = [
 ]
 
 export function TrendingPage() {
-  const { region } = useRegion()
   const [language, setLanguage] = useState('all')
-  const { data, isLoading, isError } = useTrending(region.code, language)
-  const trendingLabel = region.code === 'global' ? 'Trending Globally' : `Trending in ${region.label}`
-  const subLabel = region.code === 'global'
-    ? 'Most popular movies and shows worldwide right now'
-    : `Most popular movies and shows in ${region.label} right now`
+  const { data, isLoading, isError } = useTrending(undefined, language)
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -35,10 +29,10 @@ export function TrendingPage() {
         <div className="w-1 h-8 rounded-full bg-accent" />
         <div>
           <h1 className="font-heading font-bold text-2xl text-cinema-text flex items-center gap-2">
-            <TrendingUp size={24} className="text-accent" /> {region.flag} {trendingLabel}
+            <TrendingUp size={24} className="text-accent" /> 🇦🇺 Trending in Australia
           </h1>
           <p className="text-cinema-muted text-sm font-body mt-0.5">
-            {subLabel}
+            Most popular movies and shows streaming in Australia right now
           </p>
         </div>
       </div>

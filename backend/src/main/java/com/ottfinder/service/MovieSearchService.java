@@ -7,12 +7,10 @@ import com.ottfinder.dto.response.PersonFilmography;
 import com.ottfinder.dto.response.ShelvesResult;
 import com.ottfinder.entity.Movie;
 import com.ottfinder.entity.MovieAvailability;
-import com.ottfinder.entity.OttPlatform;
 import com.ottfinder.entity.UserPreference;
 import com.ottfinder.exception.MovieNotFoundException;
 import com.ottfinder.repository.MovieAvailabilityRepository;
 import com.ottfinder.repository.MovieRepository;
-import com.ottfinder.repository.OttPlatformRepository;
 import com.ottfinder.repository.UserPreferenceRepository;
 import com.ottfinder.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -35,13 +33,17 @@ import java.util.stream.Collectors;
 @Slf4j
 public class MovieSearchService {
 
+    // TMDB watch-provider ids for the Australian services a user can pick on their profile
+    private static final Map<String, Integer> AU_PROVIDER_IDS = Map.of(
+            "netflix", 8, "primevideo", 119, "disneyplus", 337, "stan", 21,
+            "binge", 385, "paramountplus", 531, "appletv", 350);
+
     private final TMDBService tmdbService;
     private final OTTAvailabilityService ottService;
     private final MovieRepository movieRepository;
     private final MovieAvailabilityRepository movieAvailabilityRepository;
     private final UserRepository userRepository;
     private final UserPreferenceRepository userPreferenceRepository;
-    private final OttPlatformRepository ottPlatformRepository;
     private final Executor apiCallExecutor;
 
     public MovieSearchService(TMDBService tmdbService,
@@ -50,7 +52,6 @@ public class MovieSearchService {
                                MovieAvailabilityRepository movieAvailabilityRepository,
                                UserRepository userRepository,
                                UserPreferenceRepository userPreferenceRepository,
-                               OttPlatformRepository ottPlatformRepository,
                                @Qualifier("apiCallExecutor") Executor apiCallExecutor) {
         this.tmdbService = tmdbService;
         this.ottService = ottService;
@@ -58,7 +59,6 @@ public class MovieSearchService {
         this.movieAvailabilityRepository = movieAvailabilityRepository;
         this.userRepository = userRepository;
         this.userPreferenceRepository = userPreferenceRepository;
-        this.ottPlatformRepository = ottPlatformRepository;
         this.apiCallExecutor = apiCallExecutor;
     }
 
@@ -163,12 +163,13 @@ public class MovieSearchService {
 
         CompletableFuture<List<MovieSearchResult>> arrivalsFuture = CompletableFuture
                 .supplyAsync(() -> tmdbService.discoverByFilters(
-                        "movie", "primary_release_date.desc", "8|9|122|158|232", null, null, 10, null), apiCallExecutor)
+                        "movie", "primary_release_date.desc", "8|119|337|21|385|531|350", null, null, 10, null), apiCallExecutor)
                 .exceptionally(ex -> Collections.emptyList());
 
         // DB query for leaving soon (no external call)
         List<MovieAvailability> leaving = movieAvailabilityRepository.findLeavingSoon(
-                OffsetDateTime.now(), OffsetDateTime.now().plusDays(60));
+                OffsetDateTime.now(), OffsetDateTime.now().plusDays(60))
+                .stream().filter(ma -> "AU".equals(ma.getPlatform().getCountryCode())).toList();
         List<MovieSearchResult> leavingSoon = mapLeavingSoon(leaving);
 
         // For You (requires user preferences)
@@ -211,9 +212,7 @@ public class MovieSearchService {
                 String providerIdsStr = prefs.stream()
                         .filter(p -> "platform".equals(p.getPreferenceType()))
                         .map(UserPreference::getValue)
-                        .map(name -> ottPlatformRepository.findByName(name)
-                                .map(OttPlatform::getJustwatchProviderId)
-                                .orElse(null))
+                        .map(AU_PROVIDER_IDS::get)
                         .filter(Objects::nonNull)
                         .map(String::valueOf)
                         .collect(Collectors.joining("|"));

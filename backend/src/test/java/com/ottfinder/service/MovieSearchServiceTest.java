@@ -4,7 +4,6 @@ import com.ottfinder.dto.response.MovieSearchResult;
 import com.ottfinder.dto.response.OttAvailability;
 import com.ottfinder.repository.MovieAvailabilityRepository;
 import com.ottfinder.repository.MovieRepository;
-import com.ottfinder.repository.OttPlatformRepository;
 import com.ottfinder.repository.UserPreferenceRepository;
 import com.ottfinder.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,7 +29,6 @@ class MovieSearchServiceTest {
     @Mock MovieAvailabilityRepository movieAvailabilityRepository;
     @Mock UserRepository userRepository;
     @Mock UserPreferenceRepository userPreferenceRepository;
-    @Mock OttPlatformRepository ottPlatformRepository;
 
     // Inline executor to run tasks synchronously in tests
     private final Executor syncExecutor = Runnable::run;
@@ -42,7 +40,7 @@ class MovieSearchServiceTest {
         movieSearchService = new MovieSearchService(
                 tmdbService, ottService, movieRepository,
                 movieAvailabilityRepository, userRepository,
-                userPreferenceRepository, ottPlatformRepository,
+                userPreferenceRepository,
                 syncExecutor);
     }
 

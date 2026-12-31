@@ -11,11 +11,11 @@ import { getPlatformColor } from '@/types'
 const PLATFORM_LABELS: Record<string, string> = {
   netflix: 'Netflix',
   primevideo: 'Prime Video',
-  hotstar: 'Hotstar',
-  jiocinema: 'JioCinema',
-  sonyliv: 'SonyLIV',
-  zee5: 'ZEE5',
-  mxplayer: 'MX Player',
+  disneyplus: 'Disney+',
+  stan: 'Stan',
+  binge: 'Binge',
+  paramountplus: 'Paramount+',
+  appletv: 'Apple TV+',
 }
 
 // Deceleration timing steps (ms) — each step is longer than the last

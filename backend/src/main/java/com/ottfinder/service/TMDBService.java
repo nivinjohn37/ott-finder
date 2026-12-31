@@ -156,29 +156,17 @@ public class TMDBService {
     }
 
     public List<MovieSearchResult> getTrending(String region, String language) {
-        String safeRegion = (region == null || region.isBlank()) ? "global" : region.toUpperCase();
         String safeLang   = (language == null || language.isBlank() || "all".equalsIgnoreCase(language))
                 ? "all" : language.toLowerCase();
 
-        String cacheKey = "tmdb:trending:" + safeRegion + ":" + safeLang;
+        // TMDB's trending feed ignores country, so this is the most popular titles streaming in Australia
+        String cacheKey = "tmdb:trending:au-streaming:" + safeLang;
         String cached = redisTemplate.opsForValue().get(cacheKey);
         if (cached != null) {
             return deserializeList(cached, new TypeReference<>() {});
         }
 
-        List<MovieSearchResult> results;
-        if ("all".equals(safeLang)) {
-            // Use TMDB trending endpoint (supports region, not language)
-            UriComponentsBuilder builder = UriComponentsBuilder
-                    .fromHttpUrl(baseUrl + "/trending/all/day")
-                    .queryParam("api_key", apiKey)
-                    .queryParam("language", "en-US");
-            if (!"GLOBAL".equals(safeRegion)) builder.queryParam("region", safeRegion);
-            results = fetchAndMapResults(builder.toUriString());
-        } else {
-            // TMDB trending doesn't support original_language — use discover instead
-            results = fetchLanguageDiscover(safeLang);
-        }
+        List<MovieSearchResult> results = fetchPopularStreaming("all".equals(safeLang) ? null : safeLang);
 
         if (!results.isEmpty()) cache(cacheKey, results, TRENDING_TTL);
         return results;
@@ -214,13 +202,15 @@ public class TMDBService {
         return results;
     }
 
-    private List<MovieSearchResult> fetchLanguageDiscover(String language) {
+    private List<MovieSearchResult> fetchPopularStreaming(String language) {
         List<MovieSearchResult> movies = fetchDiscover("movie", language);
         List<MovieSearchResult> tv     = fetchDiscover("tv", language);
-        // Interleave: top 10 movies + top 10 TV, already sorted by popularity.desc from TMDB
+        // Alternate movies and shows, each already sorted by popularity, 20 in total
         List<MovieSearchResult> combined = new ArrayList<>();
-        combined.addAll(movies.stream().limit(10).toList());
-        combined.addAll(tv.stream().limit(10).toList());
+        for (int i = 0; combined.size() < 20 && (i < movies.size() || i < tv.size()); i++) {
+            if (i < movies.size()) combined.add(movies.get(i));
+            if (i < tv.size()) combined.add(tv.get(i));
+        }
         return combined;
     }
 
@@ -230,8 +220,11 @@ public class TMDBService {
                 .queryParam("api_key", apiKey)
                 .queryParam("language", "en-US")
                 .queryParam("sort_by", "popularity.desc")
-                .queryParam("with_original_language", language)
+                .queryParam("watch_region", "AU")
+                .queryParam("with_watch_monetization_types", "flatrate|free|ads")
+                .queryParamIfPresent("with_original_language", java.util.Optional.ofNullable(language))
                 .queryParam("page", 1)
+                .build()
                 .toUriString();
         try {
             Map<String, Object> response = fetchMap(url);
@@ -295,7 +288,7 @@ public class TMDBService {
             Integer voteCountLte) {
 
         String safeProviders = withProviders != null ? withProviders.replace("|", "_") : "any";
-        String cacheKey = String.format("tmdb:discover:%s:%s:%s:%s:%s:%s:%s",
+        String cacheKey = String.format("tmdb:discover:au:%s:%s:%s:%s:%s:%s:%s",
                 mediaType, sortBy, safeProviders,
                 withGenreIds != null ? withGenreIds : "any",
                 voteAverageGte != null ? voteAverageGte : "any",
@@ -312,7 +305,7 @@ public class TMDBService {
                 .fromHttpUrl(baseUrl + "/discover/" + resolvedType)
                 .queryParam("api_key", apiKey)
                 .queryParam("language", "en-US")
-                .queryParam("watch_region", "IN")
+                .queryParam("watch_region", "AU")
                 .queryParam("sort_by", sortBy)
                 .queryParam("page", 1);
 
