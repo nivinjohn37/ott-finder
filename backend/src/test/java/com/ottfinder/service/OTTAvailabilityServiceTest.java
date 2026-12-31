@@ -39,7 +39,8 @@ class OTTAvailabilityServiceTest {
         var show = node("SHOW", List.of(
                 offer("FLATRATE", "Netflix Standard with Ads"), offer("FLATRATE", "Netflix"),
                 offer("RENT", "Apple TV Store"), offer("FLATRATE", "Amazon Prime Video"),
-                offer("FREE", "ABC iview")));
+                offer("FREE", "ABC iview"), offer("FLATRATE", "Paramount Plus Apple TV channel"),
+                offer("FLATRATE", "Paramount Plus Basic with Ads"), offer("FLATRATE", "Paramount Plus Premium")));
         when(rest.postForObject(anyString(), any(), eq(Map.class)))
                 .thenReturn(Map.of("data", Map.of("popularTitles", Map.of("edges", List.of(movie, show)))));
         var service = new OTTAvailabilityService(rest, redis, mock(MovieAvailabilityRepository.class), new ObjectMapper());
@@ -47,7 +48,7 @@ class OTTAvailabilityServiceTest {
         var found = service.findAvailability(7, "tv", "Title");
 
         assertThat(found).extracting(o -> o.platformName())
-                .containsExactlyInAnyOrder("netflix", "primevideo", "abciview");
+                .containsExactlyInAnyOrder("netflix", "primevideo", "abciview", "paramountplus");
         assertThat(found).filteredOn(o -> o.platformName().equals("netflix"))
                 .extracting(o -> o.deepLink()).containsExactly("https://example.test/Netflix");
     }

@@ -39,16 +39,18 @@ public class OTTAvailabilityService {
     private static final String COUNTRY = "AU";
     private static final Set<String> INCLUDED_OFFERS = Set.of("FLATRATE", "FREE", "ADS");
     private static final Pattern VARIANT_SUFFIX =
-            Pattern.compile("( Amazon Channel| Apple TV Channel| Standard with Ads| with Ads)$");
+            Pattern.compile(
+            "( Amazon Channel| Apple TV Channel| Basic with Ads| Standard with Ads| with Ads| Premium)$",
+            Pattern.CASE_INSENSITIVE);
     private static final Map<String, String> KEY_ALIASES =
             Map.of("amazonprimevideo", "primevideo", "appletvplus", "appletv");
     private static final Map<String, String> DISPLAY_NAMES = Map.of(
             "primevideo", "Prime Video", "disneyplus", "Disney+",
-            "paramountplus", "Paramount+", "appletv", "Apple TV+");
+            "paramountplus", "Paramount+", "appletv", "Apple TV+", "binge", "Binge");
 
     public List<OttAvailability> findAvailability(Integer tmdbId, String mediaType, String title) {
         String type = "tv".equals(mediaType) ? "tv" : "movie";
-        String cacheKey = "ott:availability:au:" + type + ":" + tmdbId;
+        String cacheKey = "ott:availability:au:v2:" + type + ":" + tmdbId;
         String cached = redisTemplate.opsForValue().get(cacheKey);
         if (cached != null) {
             return deserializeList(cached);
